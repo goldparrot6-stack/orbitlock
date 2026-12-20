@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Orbit Lock — Timing Mini Game</title>
+  <meta name="description" content="A fast, tactile, mobile-ready one-tap timing mini game with combos, golden sweet spots, shields, and escalating levels." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f5f2eb'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%231c1917' stroke-opacity='0.14' stroke-width='7'/%3E%3Cpath d='M32 12 A20 20 0 0 1 51 38' fill='none' stroke='%23d94e34' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='12' r='4.5' fill='%231c1917'/%3E%3Ccircle cx='49' cy='22' r='3.5' fill='%23d98a00'/%3E%3C/svg%3E" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      font-variant-numeric: tabular-nums;
+      background: var(--background, #f5f2eb);
+      color: var(--foreground, #1c1917);
+    }
+
+    #game-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+
+    #arena {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 300px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    #game-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .hud-chip {
+      background: var(--card, #fcfbf8);
+      border: 1px solid var(--border, rgba(28, 25, 23, 0.14));
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border, rgba(28, 25, 23, 0.14));
+      background: var(--card, #fcfbf8);
+      color: var(--foreground, #1c1917);
+      cursor: pointer;
+      transition: transform 120ms ease, background-color 150ms ease, opacity 150ms ease;
+    }
+
+    .icon-btn:hover {
+      transform: scale(1.05);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.93);
+    }
+
+    .icon-btn:focus-visible,
+    .primary-btn:focus-visible {
+      outline: 2px solid var(--primary, #d94e34);
+      outline-offset: 2px;
+    }
+
+    .primary-btn {
+      border: 0;
+      border-radius: 9999px;
+      padding: 13px 34px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: var(--foreground, #1c1917);
+      color: var(--background, #f5f2eb);
+      cursor: pointer;
+      box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.32);
+      transition: transform 140ms cubic-bezier(0.2, 0.9, 0.2, 1), opacity 160ms ease, box-shadow 160ms ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-1px) scale(1.02);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.95);
+    }
+
+    .secondary-btn {
+      border: 1px solid var(--border, rgba(28, 25, 23, 0.18));
+      background: transparent;
+      color: var(--foreground, #1c1917);
+    }
+
+    .shield-pip {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      transform: rotate(45deg);
+      transition: transform 220ms cubic-bezier(0.2, 1.4, 0.3, 1), background-color 220ms ease, opacity 220ms ease;
+    }
+
+    .shield-pip.active {
+      opacity: 1;
+      transform: rotate(45deg) scale(1);
+    }
+
+    .shield-pip.lost {
+      opacity: 0.22;
+      transform: rotate(45deg) scale(0.76);
+    }
+
+    .overlay-panel {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      visibility: visible;
+      transition: opacity 220ms ease, transform 240ms cubic-bezier(0.2, 0.9, 0.2, 1), visibility 220ms ease;
+    }
+
+    .overlay-card {
+      pointer-events: auto;
+      background: var(--card, #fcfbf8);
+      border: 1px solid var(--border, rgba(28, 25, 23, 0.14));
+      border-radius: 24px;
+      padding: 24px 28px;
+      width: min(320px, calc(100vw - 40px));
+      text-align: center;
+      box-shadow: 0 24px 56px -18px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .fade-hidden {
+      opacity: 0;
+      transform: scale(0.96);
+      visibility: hidden;
+      pointer-events: none !important;
+    }
+
+    .fade-hidden * {
+      pointer-events: none !important;
+    }
+
+    .callout-pop {
+      animation: calloutPop 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes calloutPop {
+      0% { opacity: 0; transform: translateY(10px) scale(0.86); }
+      20% { opacity: 1; transform: translateY(0) scale(1.04); }
+      75% { opacity: 1; transform: translateY(-4px) scale(1); }
+      100% { opacity: 0; transform: translateY(-14px) scale(0.96); }
+    }
+
+    .score-bump {
+      animation: scoreBump 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes scoreBump {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.13); }
+      100% { transform: scale(1); }
+    }
+
+    .tap-pad {
+      transition: transform 90ms ease, background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .tap-pad.pressed {
+      transform: scale(0.96);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .callout-pop, .score-bump {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div id="game-shell">
+    <!-- Top Compact HUD -->
+    <header class="flex items-center justify-between gap-2 w-full max-w-[680px] mx-auto z-20 shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="hud-chip flex items-center gap-2 rounded-full px-3 py-1.5">
+          <span class="text-xs font-semibold tracking-wider" style="color: var(--muted-foreground, #6b655e);">LV</span>
+          <span id="hud-level" class="text-sm font-extrabold font-mono leading-none" style="color: var(--foreground, #1c1917);">01</span>
+        </div>
+        <div id="hud-shields" class="flex items-center gap-2 pl-1" aria-label="Shields remaining">
+          <span class="shield-pip active" id="shield-0"></span>
+          <span class="shield-pip active" id="shield-1"></span>
+          <span class="shield-pip active" id="shield-2"></span>
+        </div>
+      </div>
+
+      <div class="hud-chip hidden sm:flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs">
+        <span class="font-medium tracking-wide" style="color: var(--muted-foreground, #6b655e);">BEST</span>
+        <span id="hud-best" class="font-mono font-bold" style="color: var(--foreground, #1c1917);">0</span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="hud-chip flex sm:hidden items-center gap-1 rounded-full px-2.5 py-1.5 text-xs">
+          <span class="font-semibold" style="color: var(--muted-foreground, #6b655e);">★</span>
+          <span id="hud-best-mobile" class="font-mono font-bold" style="color: var(--foreground, #1c1917);">0</span>
+        </div>
+        <button id="btn-mute" type="button" class="icon-btn" aria-label="Toggle sound" title="Sound (M)">
+          <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="icon-sound-off" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button id="btn-pause" type="button" class="icon-btn opacity-0 pointer-events-none" aria-label="Pause game" title="Pause (P)">
+          <svg id="icon-pause" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+          <svg id="icon-play" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Interactive Stage -->
+    <main id="arena" aria-label="Orbit Lock play field">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Live center readout layered cleanly inside dial -->
+      <div id="dial-readout" class="pointer-events-none relative z-10 flex flex-col items-center justify-center text-center transition-transform duration-200 ease-out">
+        <span id="stage-tag" class="text-xs font-bold tracking-[0.22em] uppercase mb-1 opacity-0 transition-opacity duration-200" style="color: var(--muted-foreground, #6b655e);">
+          ORBIT LOCK
+        </span>
+        <div id="hud-score" class="font-mono font-extrabold tracking-tight leading-none" style="color: var(--foreground, #1c1917); font-size: clamp(2.5rem, 11vw, 4.1rem);">0</div>
+        <div id="hud-combo-row" class="mt-2 flex items-center justify-center gap-2 min-h-[22px]">
+          <span id="hud-mult" class="hidden text-xs font-extrabold tracking-wider font-mono px-2 py-0.5 rounded-full"></span>
+          <span id="hud-goal" class="text-xs font-semibold tracking-wider font-mono" style="color: var(--muted-foreground, #6b655e);">0 / 6</span>
+        </div>
+        <div id="callout-slot" class="mt-1.5 min-h-[22px] flex items-center justify-center"></div>
+      </div>
+
+      <!-- Idle Start Overlay -->
+      <section id="overlay-start" class="overlay-panel z-30">
+        <div class="flex flex-col items-center justify-end h-full pb-4 sm:pb-6 w-full pointer-events-none">
+          <div id="start-cta" class="pointer-events-auto flex flex-col items-center gap-3 text-center">
+            <div class="flex flex-col items-center">
+              <h1 class="text-2xl sm:text-3xl font-black tracking-[0.14em]" style="color: var(--foreground, #1c1917);">ORBIT LOCK</h1>
+              <p class="mt-1 text-xs sm:text-sm max-w-[270px]" style="color: var(--muted-foreground, #6b655e);">
+                Tap when the marker crosses the arc. Hit the center gem for <span class="font-semibold" style="color: var(--foreground, #1c1917);">PERFECT</span> &amp; heal shields.
+              </p>
+            </div>
+            <button id="btn-start" type="button" class="primary-btn">Play</button>
+            <div class="text-xs tracking-wide" style="color: var(--muted-foreground, #6b655e);">
+              Tap anywhere · Space / Enter
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Paused Overlay -->
+      <section id="overlay-pause" class="overlay-panel z-30 fade-hidden" aria-hidden="true">
+        <div class="overlay-card space-y-4">
+          <div class="text-xs font-bold tracking-[0.2em] uppercase" style="color: var(--muted-foreground, #6b655e);">Paused</div>
+          <div class="flex items-baseline justify-center gap-6 py-1">
+            <div>
+              <div class="text-xs" style="color: var(--muted-foreground, #6b655e);">Score</div>
+              <div id="pause-score" class="text-2xl font-mono font-extrabold" style="color: var(--foreground, #1c1917);">0</div>
+            </div>
+            <div class="h-8 w-px" style="background: var(--border, rgba(28, 25, 23, 0.14));"></div>
+            <div>
+              <div class="text-xs" style="color: var(--muted-foreground, #6b655e);">Level</div>
+              <div id="pause-level" class="text-2xl font-mono font-extrabold" style="color: var(--foreground, #1c1917);">1</div>
+            </div>
+          </div>
+          <div class="flex flex-col gap-2.5 pt-1">
+            <button id="btn-resume" type="button" class="primary-btn w-full">Resume</button>
+            <button id="btn-restart-pause" type="button" class="secondary-btn w-full py-2.5 rounded-full text-xs font-bold tracking-widest uppercase cursor-pointer">
+              Restart
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="overlay-gameover" class="overlay-panel z-30 fade-hidden" aria-hidden="true">
+        <div class="overlay-card space-y-4">
+          <div class="space-y-1">
+            <div id="go-badge" class="text-xs font-bold tracking-[0.2em] uppercase" style="color: var(--muted-foreground, #6b655e);">Run Complete</div>
+            <div id="go-score" class="text-5xl font-mono font-black tracking-tight leading-none" style="color: var(--foreground, #1c1917);">0</div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-2 pb-2 text-center" style="border-top: 1px solid var(--border, rgba(28, 25, 23, 0.14)); border-bottom: 1px solid var(--border, rgba(28, 25, 23, 0.14));">
+            <div>
+              <div class="text-xs" style="color: var(--muted-foreground, #6b655e);">Level</div>
+              <div id="go-level" class="text-base font-mono font-bold" style="color: var(--foreground, #1c1917);">1</div>
+            </div>
+            <div>
+              <div class="text-xs" style="color: var(--muted-foreground, #6b655e);">Best</div>
+              <div id="go-best" class="text-base font-mono font-bold" style="color: var(--foreground, #1c1917);">0</div>
+            </div>
+            <div>
+              <div class="text-xs" style="color: var(--muted-foreground, #6b655e);">Streak</div>
+              <div id="go-streak" class="text-base font-mono font-bold" style="color: var(--foreground, #1c1917);">0</div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-center gap-4 text-xs" style="color: var(--muted-foreground, #6b655e);">
+            <span>Perfects: <strong id="go-perfects" class="font-mono" style="color: var(--foreground, #1c1917);">0</strong></span>
+            <span>·</span>
+            <span>Locks: <strong id="go-locks" class="font-mono" style="color: var(--foreground, #1c1917);">0</strong></span>
+          </div>
+
+          <button id="btn-retry" type="button" class="primary-btn w-full">Play Again</button>
+          <div class="text-xs" style="color: var(--muted-foreground, #6b655e);">Tap ring or press Space</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Slim Bottom Status / Mobile Thumb Pad -->
+    <footer class="w-full max-w-[420px] mx-auto shrink-0 z-20 pt-1">
+      <div id="active-footer" class="hidden flex-col items-center gap-2">
+        <div class="flex items-center justify-between w-full px-1 text-xs" style="color: var(--muted-foreground, #6b655e);">
+          <span id="streak-dots-label" class="flex items-center gap-1.5 font-medium">
+            <span>Heal</span>
+            <span class="inline-flex items-center gap-1" id="perfect-meter">
+              <span class="w-2.5 h-2.5 rounded-full border"></span>
+              <span class="w-2.5 h-2.5 rounded-full border"></span>
+              <span class="w-2.5 h-2.5 rounded-full border"></span>
+            </span>
+          </span>
+          <span id="mechanic-hint" class="font-mono uppercase tracking-wider">Reverse on lock</span>
+        </div>
+        <button id="btn-tap" type="button" class="tap-pad w-full h-14 sm:h-12 rounded-2xl font-extrabold tracking-[0.22em] text-xs uppercase flex items-center justify-center gap-2 shadow-sm cursor-pointer" style="background: var(--card, #fcfbf8); border: 1px solid var(--border, rgba(28, 25, 23, 0.16)); color: var(--foreground, #1c1917);">
+          <span id="tap-dot" class="w-2.5 h-2.5 rounded-full"></span>
+          LOCK
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------- Safe Storage ----------
+      const STORAGE_KEY = 'orbit_lock_state_v1';
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { best: 0, bestLevel: 1, muted: false };
+          const parsed = JSON.parse(raw);
+          return {
+            best: Math.max(0, Number(parsed.best) || 0),
+            bestLevel: Math.max(1, Number(parsed.bestLevel) || 1),
+            muted: Boolean(parsed.muted),
+          };
+        } catch (_) {
+          return { best: 0, bestLevel: 1, muted: false };
+        }
+      }
+      function persistSave() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            best: state.best,
+            bestLevel: state.bestLevel,
+            muted: state.muted,
+          }));
+        } catch (_) {}
+      }
+
+      // ---------- Curated Precision Watch Palettes (Light & Dark Adaptive) ----------
+      // Warm coral -> Lagoon teal -> Saffron amber -> Slate steel -> Jade emerald -> Crimson dusk
+      const LEVEL_ACCENTS = [
+        { light: '#d94e34', dark: '#ff6f52', goldLight: '#d98a00', goldDark: '#ffc84a', nextLight: '#177e89', nextDark: '#3cc7d6' },
+        { light: '#0f766e', dark: '#2dd4bf', goldLight: '#d97706', goldDark: '#fbbf24', nextLight: '#d94e34', nextDark: '#ff7b5f' },
+        { light: '#c26d00', dark: '#f5a623', goldLight: '#b42318', goldDark: '#ff756b', nextLight: '#0f766e', nextDark: '#2dd4bf' },
+        { light: '#2563a6', dark: '#5aa6ff', goldLight: '#d98200', goldDark: '#ffd15c', nextLight: '#c2410c', nextDark: '#ff8a5b' },
+        { light: '#15803d', dark: '#4ade80', goldLight: '#d97706', goldDark: '#facc15', nextLight: '#0284c7', nextDark: '#38bdf8' },
+        { light: '#b4233b', dark: '#fb6f82', goldLight: '#ca8a04', goldDark: '#fde047', nextLight: '#0d9488', nextDark: '#2dd4bf' },
+      ];
+
+      function isLightTheme() {
+        if (document.documentElement.classList.contains('light')) return true;
+        if (document.documentElement.classList.contains('dark')) return false;
+        const bg = getComputedStyle(document.body).backgroundColor;
+        const match = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (match && (match[4] === undefined || Number(match[4]) > 0.1)) {
+          const lum = (0.299 * +match[1] + 0.587 * +match[2] + 0.114 * +match[3]) / 255;
+          return lum > 0.55;
+        }
+        const rootBg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+        if (rootBg && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(rootBg)) {
+          let h = rootBg.slice(1);
+          if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+          const lum = (0.299 * parseInt(h.slice(0, 2), 16) + 0.587 * parseInt(h.slice(2, 4), 16) + 0.114 * parseInt(h.slice(4, 6), 16)) / 255;
+          return lum > 0.55;
+        }
+        return true;
+      }
+
+      function readThemeTokens() {
+        const cs = getComputedStyle(document.documentElement);
+        const light = isLightTheme();
+        const get = (name, fb) => {
+          const v = cs.getPropertyValue(name).trim();
+          return v || fb;
+        };
+        const palette = LEVEL_ACCENTS[(state.level - 1) % LEVEL_ACCENTS.length];
+        return {
+          light,
+          bg: get('--background', light ? '#f5f2eb' : '#161614'),
+          card: get('--card', light ? '#fcfbf8' : '#21201d'),
+          border: get('--border', light ? 'rgba(28, 25, 23, 0.2)' : 'rgba(250, 248, 242, 0.22)'),
+          fg: get('--foreground', light ? '#1c1917' : '#f5f2ea'),
+          muted: get('--muted-foreground', light ? '#6b655e' : '#a8a29e'),
+          accent: light ? palette.light : palette.dark,
+          gold: light ? palette.goldLight : palette.goldDark,
+          nextAccent: light ? palette.nextLight : palette.nextDark,
+          danger: light ? '#dc2626' : '#ff5757',
+          trackBase: light ? 'rgba(28, 25, 23, 0.085)' : 'rgba(255, 250, 240, 0.09)',
+          plateFill: light ? '#ece7dc' : '#1d1c19',
+          plateInner: light ? '#faf8f3' : '#24231f',
+          tick: light ? 'rgba(28, 25, 23, 0.18)' : 'rgba(255, 250, 240, 0.18)',
+          tickStrong: light ? 'rgba(28, 25, 23, 0.44)' : 'rgba(255, 250, 240, 0.42)',
+        };
+      }
+
+      // ---------- Audio Synthesizer (Zero Assets) ----------
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+        }
+        unlock() {
+          if (state.muted) return;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            this.ctx = new AC();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        tone(freq, dur, type, gainVal, startDelay = 0, slideTo = null) {
+          if (state.muted || !this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime + startDelay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        }
+        lock(combo, isPerfect) {
+          this.unlock();
+          const idx = Math.min(this.scale.length - 1, Math.max(0, combo % this.scale.length));
+          const freq = this.scale[idx] * (combo >= 8 ? 1.122 : 1);
+          // Crisp mechanical watch tick transient
+          this.tone(1800, 0.028, 'triangle', 0.045, 0, 620);
+          this.tone(freq, isPerfect ? 0.22 : 0.14, 'sine', isPerfect ? 0.12 : 0.095, 0);
+          if (isPerfect) {
+            this.tone(freq * 1.5, 0.28, 'triangle', 0.06, 0.02);
+            this.tone(freq * 2, 0.16, 'sine', 0.04, 0.045);
+          }
+        }
+        heal() {
+          this.unlock();
+          this.tone(783.99, 0.18, 'sine', 0.09, 0);
+          this.tone(1046.5, 0.26, 'sine', 0.1, 0.06);
+          this.tone(1567.98, 0.3, 'triangle', 0.06, 0.12);
+        }
+        levelUp() {
+          this.unlock();
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            this.tone(f, 0.28, 'triangle', 0.09, i * 0.055);
+          });
+        }
+        miss() {
+          this.unlock();
+          this.tone(170, 0.24, 'sawtooth', 0.085, 0, 62);
+          this.tone(110, 0.28, 'sine', 0.11, 0, 48);
+        }
+        gameOver() {
+          this.unlock();
+          [330, 261.63, 196].forEach((f, i) => {
+            this.tone(f, 0.32, 'triangle', 0.085, i * 0.1, f * 0.88);
+          });
+        }
+        start() {
+          this.unlock();
+          this.tone(440, 0.12, 'sine', 0.075, 0);
+          this.tone(659.25, 0.16, 'sine', 0.085, 0.05);
+        }
+      }
+
+      const audio = new SoundEngine();
+
+      function vibrate(pattern) {
+        try {
+          if (navigator.vibrate) navigator.vibrate(pattern);
+        } catch (_) {}
+      }
+
+      // ---------- Math Helpers ----------
+      const TAU = Math.PI * 2;
+      function normAngle(a) {
+        let r = a % TAU;
+        if (r < 0) r += TAU;
+        return r;
+      }
+      function angleDiff(a, b) {
+        let d = (a - b + Math.PI) % TAU;
+        if (d < 0) d += TAU;
+        return d - Math.PI;
+      }
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+      function randRange(lo, hi) {
+        return lo + Math.random() * (hi - lo);
+      }
+
+      // ---------- DOM References ----------
+      const arena = document.getElementById('arena');
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const hudLevel = document.getElementById('hud-level');
+      const hudBest = document.getElementById('hud-best');
+      const hudBestMobile = document.getElementById('hud-best-mobile');
+      const dialReadout = document.getElementById('dial-readout');
+      const hudScore = document.getElementById('hud-score');
+      const hudMult = document.getElementById('hud-mult');
+      const hudGoal = document.getElementById('hud-goal');
+      const calloutSlot = document.getElementById('callout-slot');
+      const stageTag = document.getElementById('stage-tag');
+      const shieldEls = [0, 1, 2].map((i) => document.getElementById('shield-' + i));
+      const perfectMeter = document.getElementById('perfect-meter');
+      const mechanicHint = document.getElementById('mechanic-hint');
+      const activeFooter = document.getElementById('active-footer');
+      const btnTap = document.getElementById('btn-tap');
+      const tapDot = document.getElementById('tap-dot');
+
+      const btnMute = document.getElementById('btn-mute');
+      const iconSoundOn = document.getElementById('icon-sound-on');
+      const iconSoundOff = document.getElementById('icon-sound-off');
+      const btnPause = document.getElementById('btn-pause');
+      const iconPause = document.getElementById('icon-pause');
+      const iconPlay = document.getElementById('icon-play');
+
+      const overlayStart = document.getElementById('overlay-start');
+      const overlayPause = document.getElementById('overlay-pause');
+      const overlayGameover = document.getElementById('overlay-gameover');
+
+      const btnStart = document.getElementById('btn-start');
+      const btnResume = document.getElementById('btn-resume');
+      const btnRestartPause = document.getElementById('btn-restart-pause');
+      const btnRetry = document.getElementById('btn-retry');
+
+      const pauseScore = document.getElementById('pause-score');
+      const pauseLevel = document.getElementById('pause-level');
+      const goBadge = document.getElementById('go-badge');
+      const goScore = document.getElementById('go-score');
+      const goLevel = document.getElementById('go-level');
+      const goBest = document.getElementById('go-best');
+      const goStreak = document.getElementById('go-streak');
+      const goPerfects = document.getElementById('go-perfects');
+      const goLocks = document.getElementById('go-locks');
+
+      // ---------- Game State ----------
+      const saved = loadSave();
+      const state = {
+        phase: 'idle', // 'idle' | 'playing' | 'paused' | 'gameover'
+        score: 0,
+        best: saved.best,
+        bestLevel: saved.bestLevel,
+        newRecord: false,
+        muted: saved.muted,
+        level: 1,
+        locksInLevel: 0,
+        locksNeeded: 6,
+        totalLocks: 0,
+        totalPerfects: 0,
+        combo: 0,
+        maxCombo: 0,
+        perfectChain: 0,
+        shields: 3,
+        maxShields: 3,
+
+        // Orbit physics
+        angle: -Math.PI / 2,
+        dir: 1,
+        baseSpeed: 1.55,
+        speed: 1.55,
+        speedRamp: 0,
+        dialScale: 1,
+        dialRotation: 0,
+        progressDisplay: 0,
+
+        // Active & queued target (dual lock on Lv 4+)
+        target: null,
+        nextTarget: null,
+        targetProgress: 0,
+        arcDistance: 2.0,
+        timeSinceSpawn: 0,
+        hitCooldown: 0,
+        gameoverLock: 0,
+        hitstop: 0,
+        timeScale: 1,
+        levelUpFlash: 0,
+        missFlash: 0,
+        shake: 0,
+        idleDemoT: 0,
+
+        // FX pools
+        trail: [],
+        particles: [],
+        ripples: [],
+        ambientMotes: [],
+      };
+
+      // ---------- Canvas Layout ----------
+      let viewW = 360;
+      let viewH = 480;
+      let dpr = 1;
+      let cx = 180;
+      let cy = 240;
+      let ringR = 112;
+      let ringW = 18;
+      let tokens = readThemeTokens();
+
+      function resize() {
+        const rect = arena.getBoundingClientRect();
+        viewW = Math.max(240, Math.floor(rect.width));
+        viewH = Math.max(260, Math.floor(rect.height));
+        dpr = Math.min(2.25, window.devicePixelRatio || 1);
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        canvas.style.width = viewW + 'px';
+        canvas.style.height = viewH + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        cx = viewW / 2;
+        if (state.phase === 'idle') {
+          const ctaEl = document.getElementById('start-cta');
+          const ctaH = ctaEl ? Math.ceil(ctaEl.getBoundingClientRect().height) : 168;
+          const bottomPad = viewW >= 640 ? 24 : 16;
+          const gap = 22;
+          const topPad = 10;
+          const usableH = Math.max(170, viewH - ctaH - bottomPad - gap - topPad);
+          cy = topPad + usableH / 2;
+          dialReadout.style.transform = `translateY(${Math.round(cy - viewH / 2)}px)`;
+          // outerR = ringR * (1 + 0.16 * 1.35) = ringR * 1.216
+          const maxRByH = (usableH * 0.47) / 1.216;
+          const maxRByW = (viewW * 0.45) / 1.216;
+          ringR = clamp(Math.min(maxRByH, maxRByW), 68, 158);
+        } else {
+          cy = viewH / 2;
+          dialReadout.style.transform = '';
+          const maxRByH = (viewH * 0.46) / 1.216;
+          const maxRByW = (viewW * 0.45) / 1.216;
+          ringR = clamp(Math.min(maxRByH, maxRByW), 76, 168);
+        }
+        ringW = clamp(ringR * 0.16, 12, 24);
+      }
+
+      // ---------- Difficulty Curve ----------
+      function locksNeededForLevel(lvl) {
+        return Math.min(14, 6 + Math.floor((lvl - 1) * 1.25));
+      }
+
+      function speedForLevel(lvl) {
+        // Gentle, learnable start, crisp arcade ramp
+        return clamp(1.52 + (lvl - 1) * 0.23, 1.52, 3.65);
+      }
+
+      function halfWidthForLevel(lvl) {
+        // Radians half-width (total arc is 2 * halfWidth)
+        return clamp(0.42 - (lvl - 1) * 0.022, 0.21, 0.42);
+      }
+
+      function createTargetFrom(fromAngle, dir, lvl, isQueued = false) {
+        const halfW = halfWidthForLevel(lvl);
+        const perfectW = clamp(halfW * 0.32, 0.068, 0.14);
+        const spd = speedForLevel(lvl);
+        // Ensure at least ~0.58s reaction gap at current speed
+        const minTravel = clamp(Math.max(1.18, spd * 0.58), 1.18, 2.35);
+        const maxTravel = clamp(4.65 - (lvl - 1) * 0.08, 3.2, 4.65);
+        const dist = isQueued ? randRange(1.4, 2.95) : randRange(minTravel, maxTravel);
+        const baseAngle = normAngle(fromAngle + dir * dist);
+
+        // Gentle drift oscillation starts on Level 5+
+        const drifts = lvl >= 5 && Math.random() < Math.min(0.65, 0.24 + (lvl - 5) * 0.09);
+        const driftAmp = drifts ? clamp(0.11 + (lvl - 5) * 0.02, 0.11, 0.22) : 0;
+        const driftSpeed = drifts ? randRange(1.5, 2.4) : 0;
+
+        // Bonus star gem appears occasionally on Level 2+
+        const hasBonus = lvl >= 2 && Math.random() < 0.28;
+
+        return {
+          baseAngle,
+          angle: baseAngle,
+          halfW,
+          perfectW,
+          driftAmp,
+          driftSpeed,
+          driftPhase: Math.random() * TAU,
+          lastDriftOffset: 0,
+          hasBonus,
+          spawnAnim: 0,
+          isDualQueued: isQueued,
+          arcDistFromSpawn: dist,
+        };
+      }
+
+      function spawnNextTarget(keepDual = true) {
+        if (keepDual && state.nextTarget) {
+          state.target = state.nextTarget;
+          state.target.isDualQueued = false;
+          state.target.spawnAnim = 1;
+          state.nextTarget = null;
+          // Recompute exact forward distance from current bead position along new dir
+          const forwardDist = normAngle((state.target.angle - state.angle) * state.dir);
+          state.arcDistance = Math.max(0.85, forwardDist);
+          state.targetProgress = 0;
+          state.timeSinceSpawn = 0;
+          // Keep the chain flowing with another queued target sometimes on Lv 4+
+          if (state.level >= 4 && Math.random() < 0.45) {
+            state.nextTarget = createTargetFrom(state.target.baseAngle, -state.dir, state.level, true);
+          }
+          return;
+        }
+
+        state.target = createTargetFrom(state.angle, state.dir, state.level, false);
+        state.arcDistance = state.target.arcDistFromSpawn;
+        state.targetProgress = 0;
+        state.timeSinceSpawn = 0;
+
+        if (state.level >= 4 && Math.random() < 0.42) {
+          // Next target is positioned in the *opposite* direction since hitting target reverses dir
+          state.nextTarget = createTargetFrom(state.target.baseAngle, -state.dir, state.level, true);
+        } else {
+          state.nextTarget = null;
+        }
+      }
+
+      // ---------- FX Builders ----------
+      function emitParticles(x, y, color, count, speedLo, speedHi, sizeLo = 2.5, sizeHi = 5.5) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * TAU;
+          const sp = randRange(speedLo, speedHi);
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 1,
+            decay: randRange(1.4, 2.5),
+            size: randRange(sizeLo, sizeHi),
+            color,
+            shape: Math.random() < 0.45 ? 'diamond' : 'circle',
+            rot: a,
+          });
+        }
+      }
+
+      function emitRipple(color, radiusStart, radiusEnd, lineWidth = 4) {
+        state.ripples.push({
+          color,
+          r: radiusStart,
+          rEnd: radiusEnd,
+          lw: lineWidth,
+          life: 1,
+          decay: 2.1,
+        });
+      }
+
+      function showCallout(text, color) {
+        calloutSlot.innerHTML = '';
+        const span = document.createElement('span');
+        span.textContent = text;
+        span.className = 'callout-pop text-xs font-black tracking-[0.18em] uppercase';
+        span.style.color = color;
+        calloutSlot.appendChild(span);
+      }
+
+      function bumpScoreEl() {
+        hudScore.classList.remove('score-bump');
+        // force reflow for re-trigger
+        void hudScore.offsetWidth;
+        hudScore.classList.add('score-bump');
+      }
+
+      // ---------- HUD Sync ----------
+      function getMultiplier() {
+        return 1 + Math.min(7, Math.floor(state.combo / 3));
+      }
+
+      function syncHUD() {
+        tokens = readThemeTokens();
+        hudLevel.textContent = String(state.level).padStart(2, '0');
+        hudBest.textContent = String(state.best);
+        hudBestMobile.textContent = String(state.best);
+        hudScore.textContent = state.phase === 'idle' ? (state.best > 0 ? String(state.best) : 'READY') : String(state.score);
+        hudScore.style.fontSize = state.phase === 'idle' && state.best === 0
+          ? 'clamp(1.25rem, 5vw, 1.75rem)'
+          : 'clamp(2.5rem, 11vw, 4.1rem)';
+        hudScore.style.letterSpacing = state.phase === 'idle' && state.best === 0 ? '0.22em' : '-0.025em';
+        hudGoal.textContent = state.phase === 'idle'
+          ? (state.best > 0 ? `LV ${state.bestLevel} BEST` : 'TAP TO START')
+          : `${state.locksInLevel} / ${state.locksNeeded}`;
+        dialReadout.style.opacity = state.phase === 'playing' || state.phase === 'idle' ? '1' : '0';
+
+        const mult = getMultiplier();
+        if (mult > 1 && state.phase === 'playing') {
+          hudMult.textContent = `×${mult}`;
+          hudMult.classList.remove('hidden');
+          hudMult.style.backgroundColor = tokens.accent + '22';
+          hudMult.style.color = tokens.accent;
+        } else {
+          hudMult.classList.add('hidden');
+        }
+
+        shieldEls.forEach((el, i) => {
+          const active = i < state.shields;
+          el.classList.toggle('active', active);
+          el.classList.toggle('lost', !active);
+          el.style.backgroundColor = active ? tokens.accent : tokens.muted;
+        });
+
+        // Perfect heal meter (3 in a row heals 1 shield or grants +50)
+        const dots = perfectMeter.children;
+        for (let i = 0; i < dots.length; i++) {
+          const filled = i < (state.perfectChain % 3 === 0 && state.perfectChain > 0 ? 3 : state.perfectChain % 3);
+          dots[i].style.backgroundColor = filled ? tokens.gold : 'transparent';
+          dots[i].style.borderColor = filled ? tokens.gold : tokens.border;
+        }
+
+        // Sound icons
+        iconSoundOn.classList.toggle('hidden', state.muted);
+        iconSoundOff.classList.toggle('hidden', !state.muted);
+
+        // Pause icon visibility & state
+        const showPause = state.phase === 'playing' || state.phase === 'paused';
+        btnPause.classList.toggle('opacity-0', !showPause);
+        btnPause.classList.toggle('pointer-events-none', !showPause);
+        iconPause.classList.toggle('hidden', state.phase === 'paused');
+        iconPlay.classList.toggle('hidden', state.phase !== 'paused');
+
+        // Overlays & footer
+        overlayStart.classList.toggle('fade-hidden', state.phase !== 'idle');
+        overlayStart.setAttribute('aria-hidden', String(state.phase !== 'idle'));
+        overlayPause.classList.toggle('fade-hidden', state.phase !== 'paused');
+        overlayPause.setAttribute('aria-hidden', String(state.phase !== 'paused'));
+        overlayGameover.classList.toggle('fade-hidden', state.phase !== 'gameover');
+        overlayGameover.setAttribute('aria-hidden', String(state.phase !== 'gameover'));
+
+        activeFooter.classList.toggle('hidden', state.phase !== 'playing');
+        activeFooter.classList.toggle('flex', state.phase === 'playing');
+        tapDot.style.backgroundColor = tokens.accent;
+        stageTag.style.opacity = state.phase === 'playing' ? '1' : '0';
+        stageTag.textContent = state.level >= 5 ? 'DRIFT PHASE' : state.level >= 4 ? 'DUAL LOCK' : 'ORBIT LOCK';
+
+        if (state.level >= 5) mechanicHint.textContent = 'Drifting arcs';
+        else if (state.level >= 4) mechanicHint.textContent = 'Dual targets';
+        else if (state.level >= 2) mechanicHint.textContent = 'Hit gold center';
+        else mechanicHint.textContent = 'Reverse on lock';
+      }
+
+      // ---------- Game Flow ----------
+      function resetAndStart() {
+        audio.start();
+        state.phase = 'playing';
+        state.score = 0;
+        state.newRecord = false;
+        state.level = 1;
+        state.locksInLevel = 0;
+        state.locksNeeded = locksNeededForLevel(1);
+        state.totalLocks = 0;
+        state.totalPerfects = 0;
+        state.combo = 0;
+        state.maxCombo = 0;
+        state.perfectChain = 0;
+        state.shields = state.maxShields;
+
+        state.angle = -Math.PI / 2;
+        state.dir = 1;
+        state.baseSpeed = speedForLevel(1);
+        state.speed = state.baseSpeed;
+        state.speedRamp = 0;
+        state.dialScale = 1.06;
+        state.dialRotation = 0;
+        state.progressDisplay = 0;
+        state.hitCooldown = 0;
+        state.hitstop = 0;
+        state.timeScale = 1;
+        state.levelUpFlash = 0;
+        state.missFlash = 0;
+        state.shake = 0;
+        state.trail = [];
+        state.particles = [];
+        state.ripples = [];
+        calloutSlot.innerHTML = '';
+
+        state.target = createTargetFrom(state.angle, state.dir, 1, false);
+        // Make very first target welcoming (~115 deg away)
+        state.target.arcDistFromSpawn = 2.02;
+        state.target.baseAngle = normAngle(state.angle + state.dir * 2.02);
+        state.target.angle = state.target.baseAngle;
+        state.arcDistance = 2.02;
+        state.targetProgress = 0;
+        state.nextTarget = null;
+        state.timeSinceSpawn = 0;
+
+        resize();
+        syncHUD();
+      }
+
+      function togglePause() {
+        if (state.phase === 'playing') {
+          state.phase = 'paused';
+          pauseScore.textContent = String(state.score);
+          pauseLevel.textContent = String(state.level);
+          syncHUD();
+        } else if (state.phase === 'paused') {
+          state.phase = 'playing';
+          lastTs = performance.now();
+          syncHUD();
+        }
+      }
+
+      function triggerGameOver() {
+        state.phase = 'gameover';
+        state.gameoverLock = 0.42;
+        audio.gameOver();
+        vibrate([40, 30, 55]);
+
+        if (state.score > state.best) {
+          state.best = state.score;
+          state.newRecord = true;
+        }
+        if (state.level > state.bestLevel) {
+          state.bestLevel = state.level;
+        }
+        persistSave();
+
+        goBadge.textContent = state.newRecord && state.score > 0 ? '★ New High Score' : 'Run Complete';
+        goBadge.style.color = state.newRecord && state.score > 0 ? tokens.gold : tokens.muted;
+        goScore.textContent = String(state.score);
+        goLevel.textContent = String(state.level);
+        goBest.textContent = String(state.best);
+        goStreak.textContent = String(state.maxCombo);
+        goPerfects.textContent = String(state.totalPerfects);
+        goLocks.textContent = String(state.totalLocks);
+
+        resize();
+        syncHUD();
+      }
+
+      function triggerLevelUp() {
+        state.level += 1;
+        state.locksInLevel = 0;
+        state.locksNeeded = locksNeededForLevel(state.level);
+        state.baseSpeed = speedForLevel(state.level);
+        state.score += 50 * state.level;
+        state.levelUpFlash = 1;
+        state.timeScale = 0.42; // celebratory brief slow-mo breath
+        state.dialScale = 1.09;
+        state.shake = Math.max(state.shake, 5.5);
+
+        // Every 3 levels restore 1 shield if damaged
+        if (state.level % 3 === 0 && state.shields < state.maxShields) {
+          state.shields += 1;
+        }
+
+        if (state.level > state.bestLevel) {
+          state.bestLevel = state.level;
+        }
+        tokens = readThemeTokens();
+        emitRipple(tokens.gold, ringR * 0.85, ringR * 1.48, 6);
+        emitRipple(tokens.accent, ringR, ringR * 1.32, 3.5);
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * TAU;
+          const px = cx + Math.cos(a) * ringR;
+          const py = cy + Math.sin(a) * ringR;
+          emitParticles(px, py, i % 2 === 0 ? tokens.gold : tokens.accent, 2, 55, 165, 2.5, 4.5);
+        }
+        audio.levelUp();
+        vibrate([15, 22, 15, 22, 28]);
+        showCallout(`LEVEL ${state.level}`, tokens.gold);
+      }
+
+      function handleMiss(reason) {
+        state.shields -= 1;
+        state.combo = 0;
+        state.perfectChain = 0;
+        state.missFlash = 1;
+        state.shake = 10;
+        state.hitCooldown = 0.14;
+        state.dialScale = 0.945;
+
+        const bx = cx + Math.cos(state.angle) * ringR;
+        const by = cy + Math.sin(state.angle) * ringR;
+        emitParticles(bx, by, tokens.danger, 14, 70, 210, 2.5, 5);
+        emitRipple(tokens.danger, ringR * 0.96, ringR * 1.26, 4.5);
+        audio.miss();
+        vibrate([35, 20, 40]);
+
+        if (state.shields <= 0) {
+          triggerGameOver();
+          return;
+        }
+
+        showCallout(reason === 'late' ? 'MISSED!' : 'TOO SOON', tokens.danger);
+        if (reason === 'late') {
+          spawnNextTarget(false);
+        }
+        syncHUD();
+      }
+
+      function triggerAction() {
+        btnTap.classList.add('pressed');
+        setTimeout(() => btnTap.classList.remove('pressed'), 95);
+
+        if (state.phase === 'idle') {
+          resetAndStart();
+          return;
+        }
+        if (state.phase === 'gameover') {
+          if (state.gameoverLock <= 0) resetAndStart();
+          return;
+        }
+        if (state.phase !== 'playing' || !state.target || state.hitCooldown > 0) return;
+
+        const diff = Math.abs(angleDiff(state.angle, state.target.angle));
+        const tolerance = 0.068; // Forgiving tactile grace margin
+        const isHit = diff <= state.target.halfW + tolerance;
+
+        if (!isHit) {
+          handleMiss('early');
+          return;
+        }
+
+        const isPerfect = diff <= state.target.perfectW + 0.028;
+        const hasBonus = state.target.hasBonus;
+
+        // Score & streak
+        state.combo += 1;
+        state.maxCombo = Math.max(state.maxCombo, state.combo);
+        state.totalLocks += 1;
+        const mult = getMultiplier();
+
+        let gained = (isPerfect ? 25 : 10) * mult;
+        if (hasBonus) gained += 20;
+        state.score += gained;
+
+        if (state.score > state.best) {
+          state.best = state.score;
+          persistSave();
+        }
+
+        // Hitstop + tactile feedback
+        const bx = cx + Math.cos(state.angle) * ringR;
+        const by = cy + Math.sin(state.angle) * ringR;
+
+        if (isPerfect) {
+          state.totalPerfects += 1;
+          state.perfectChain += 1;
+          state.hitstop = 0.036;
+          state.dialScale = 1.05;
+          state.shake = Math.max(state.shake, 3.6);
+          emitParticles(bx, by, tokens.gold, 18, 85, 250, 2.5, 5.8);
+          emitRipple(tokens.gold, ringR * 0.94, ringR * 1.24, 3.8);
+
+          if (state.perfectChain % 3 === 0) {
+            if (state.shields < state.maxShields) {
+              state.shields += 1;
+              showCallout('PERFECT · +1 SHIELD', tokens.gold);
+            } else {
+              state.score += 50;
+              showCallout('TRIPLE PERFECT +50', tokens.gold);
+            }
+            audio.heal();
+            vibrate([12, 18, 12, 18]);
+          } else {
+            showCallout(`PERFECT +${gained}`, tokens.gold);
+            audio.lock(state.combo, true);
+            vibrate([12, 16, 12]);
+          }
+        } else {
+          state.perfectChain = 0;
+          state.hitstop = 0.018;
+          state.dialScale = 1.03;
+          emitParticles(bx, by, tokens.accent, 11, 60, 175, 2.2, 4.5);
+          emitRipple(tokens.accent, ringR * 0.97, ringR * 1.15, 2.5);
+          showCallout(`+${gained}`, tokens.accent);
+          audio.lock(state.combo, false);
+          vibrate(10);
+        }
+
+        // Reverse direction smoothly!
+        state.dir *= -1;
+        state.speed = state.baseSpeed * (1 + Math.min(0.28, state.combo * 0.014));
+        state.locksInLevel += 1;
+
+        const leveledUp = state.locksInLevel >= state.locksNeeded;
+        if (leveledUp) {
+          triggerLevelUp();
+          spawnNextTarget(false);
+        } else {
+          spawnNextTarget(true);
+        }
+
+        bumpScoreEl();
+        syncHUD();
+      }
+
+      // ---------- Events ----------
+      arena.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        e.preventDefault();
+        audio.unlock();
+        if (state.phase === 'playing' || state.phase === 'gameover') {
+          triggerAction();
+        }
+      });
+
+      btnTap.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.unlock();
+        triggerAction();
+      });
+
+      btnStart.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetAndStart();
+      });
+
+      btnRetry.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetAndStart();
+      });
+
+      btnPause.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+      });
+
+      btnResume.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+      });
+
+      btnRestartPause.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetAndStart();
+      });
+
+      btnMute.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.muted = !state.muted;
+        if (!state.muted) audio.unlock();
+        persistSave();
+        syncHUD();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp') {
+          e.preventDefault();
+          audio.unlock();
+          if (state.phase === 'paused' && e.code === 'Enter') {
+            togglePause();
+          } else if (state.phase !== 'paused') {
+            triggerAction();
+          }
+        } else if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (state.phase === 'playing' || state.phase === 'paused') {
+            e.preventDefault();
+            togglePause();
+          }
+        } else if (e.code === 'KeyM') {
+          state.muted = !state.muted;
+          persistSave();
+          syncHUD();
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && state.phase === 'playing') {
+          togglePause();
+        }
+      });
+
+      window.addEventListener('themechange', () => {
+        tokens = readThemeTokens();
+        syncHUD();
+        render();
+      });
+
+      const ro = new ResizeObserver(resize);
+      ro.observe(arena);
+
+      // ---------- Simulation Step ----------
+      function update(rawDt) {
+        const dt = Math.min(0.05, Math.max(0.001, rawDt));
+
+        if (state.gameoverLock > 0) state.gameoverLock = Math.max(0, state.gameoverLock - dt);
+        if (state.hitCooldown > 0) state.hitCooldown = Math.max(0, state.hitCooldown - dt);
+        if (state.levelUpFlash > 0) state.levelUpFlash = Math.max(0, state.levelUpFlash - dt * 1.9);
+        if (state.missFlash > 0) state.missFlash = Math.max(0, state.missFlash - dt * 2.4);
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 32);
+
+        state.dialScale += (1 - state.dialScale) * Math.min(1, dt * 14);
+        const targetProg = state.locksNeeded > 0 ? state.locksInLevel / state.locksNeeded : 0;
+        state.progressDisplay += (targetProg - state.progressDisplay) * Math.min(1, dt * 10);
+
+        // Smooth particles & ripples even on game over/idle
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= Math.pow(0.18, dt);
+          p.vy *= Math.pow(0.18, dt);
+          p.life -= p.decay * dt;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+
+        for (let i = state.ripples.length - 1; i >= 0; i--) {
+          const rp = state.ripples[i];
+          rp.life -= rp.decay * dt;
+          if (rp.life <= 0) state.ripples.splice(i, 1);
+        }
+
+        // Idle gentle living demo orbit
+        if (state.phase === 'idle') {
+          state.idleDemoT += dt;
+          state.angle = normAngle(state.angle + dt * 1.05);
+          state.dialRotation += dt * 0.04;
+          updateTrail();
+          return;
+        }
+
+        if (state.phase !== 'playing') return;
+
+        if (state.hitstop > 0) {
+          state.hitstop = Math.max(0, state.hitstop - dt);
+          return;
+        }
+
+        state.timeScale += (1 - state.timeScale) * Math.min(1, dt * 4.5);
+        const effDt = dt * state.timeScale;
+        state.timeSinceSpawn += effDt;
+
+        // Smooth gentle warm-up on first 0.25s of Level 1
+        const startEase = state.totalLocks === 0 && state.timeSinceSpawn < 0.35
+          ? 0.52 + 0.48 * (state.timeSinceSpawn / 0.35)
+          : 1;
+
+        const step = state.speed * startEase * effDt;
+        state.angle = normAngle(state.angle + state.dir * step);
+        state.targetProgress += step;
+        state.dialRotation += state.dir * (0.04 + state.level * 0.015) * effDt;
+
+        // Drifting target motion (Level 5+)
+        if (state.target) {
+          state.target.spawnAnim = Math.min(1, state.target.spawnAnim + effDt * 5.2);
+          if (state.target.driftAmp > 0) {
+            state.target.driftPhase += state.target.driftSpeed * effDt;
+            const offset = Math.sin(state.target.driftPhase) * state.target.driftAmp;
+            const deltaDrift = offset - state.target.lastDriftOffset;
+            state.target.lastDriftOffset = offset;
+            state.target.angle = normAngle(state.target.baseAngle + offset);
+            // Keep pass-detection synchronized with forward target drift
+            state.arcDistance += deltaDrift * state.dir;
+          }
+
+          // Passed trailing edge without tapping -> miss!
+          const passMargin = state.target.halfW + 0.075;
+          if (state.targetProgress > state.arcDistance + passMargin) {
+            handleMiss('late');
+            return;
+          }
+        }
+
+        updateTrail();
+      }
+
+      function updateTrail() {
+        const maxLen = state.combo >= 3 ? 20 : 12;
+        state.trail.push({ angle: state.angle, life: 1 });
+        if (state.trail.length > maxLen) {
+          state.trail.splice(0, state.trail.length - maxLen);
+        }
+        for (let i = 0; i < state.trail.length; i++) {
+          state.trail[i].life = (i + 1) / state.trail.length;
+        }
+      }
+
+      // ---------- Renderer ----------
+      function drawArcSegment(radius, centerAngle, halfW, lineWidth, strokeStyle, cap = 'round') {
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, centerAngle - halfW, centerAngle + halfW, false);
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = cap;
+        ctx.strokeStyle = strokeStyle;
+        ctx.stroke();
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        ctx.save();
+        if (state.shake > 0.1) {
+          const sx = (Math.random() - 0.5) * state.shake * 1.3;
+          const sy = (Math.random() - 0.5) * state.shake * 1.3;
+          ctx.translate(sx, sy);
+        }
+
+        // Tactile scale pulse anchored at dial center
+        ctx.translate(cx, cy);
+        ctx.scale(state.dialScale, state.dialScale);
+        ctx.translate(-cx, -cy);
+
+        const outerR = ringR + ringW * 1.35;
+        const innerR = ringR - ringW * 1.15;
+
+        // 1. Subtle ambient glow ring on level up / miss
+        if (state.levelUpFlash > 0.01) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, outerR + 18, 0, TAU);
+          ctx.fillStyle = tokens.gold;
+          ctx.globalAlpha = state.levelUpFlash * 0.12;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        if (state.missFlash > 0.01) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, outerR + 14, 0, TAU);
+          ctx.fillStyle = tokens.danger;
+          ctx.globalAlpha = state.missFlash * 0.14;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        // 2. Precision watch dial plate (soft depth + machined bevel)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, 0, TAU);
+        ctx.shadowColor = tokens.light ? 'rgba(28,25,23,0.12)' : 'rgba(0,0,0,0.42)';
+        ctx.shadowBlur = tokens.light ? 26 : 30;
+        ctx.shadowOffsetY = tokens.light ? 10 : 12;
+        ctx.fillStyle = tokens.plateFill;
+        ctx.fill();
+        ctx.restore();
+
+        // Outer hairline bezel
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, 0, TAU);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = tokens.border;
+        ctx.stroke();
+
+        // Inner recessed center plate
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerR, 0, TAU);
+        ctx.fillStyle = tokens.plateInner;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = tokens.border;
+        ctx.stroke();
+
+        // 3. Radial clock tick marks (rotating subtly with orbit momentum)
+        const tickCount = 60;
+        const tickOuter = outerR - 6;
+        for (let i = 0; i < tickCount; i++) {
+          const major = i % 5 === 0;
+          const a = (i / tickCount) * TAU + state.dialRotation;
+          const len = major ? 7.5 : 4;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * (tickOuter - len), cy + Math.sin(a) * (tickOuter - len));
+          ctx.lineTo(cx + Math.cos(a) * tickOuter, cy + Math.sin(a) * tickOuter);
+          ctx.lineWidth = major ? 1.6 : 1;
+          ctx.strokeStyle = major ? tokens.tickStrong : tokens.tick;
+          ctx.stroke();
+        }
+
+        // 4. Inner level progress ring (hugging center readout)
+        const progR = innerR - 6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, progR, 0, TAU);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = tokens.trackBase;
+        ctx.stroke();
+
+        if (state.progressDisplay > 0.005) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, progR, -Math.PI / 2, -Math.PI / 2 + state.progressDisplay * TAU);
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = tokens.accent;
+          ctx.stroke();
+        }
+
+        // 5. Main orbit groove track
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, TAU);
+        ctx.lineWidth = ringW;
+        ctx.strokeStyle = tokens.trackBase;
+        ctx.stroke();
+
+        // 6. Idle preview arc on start screen
+        if (state.phase === 'idle') {
+          const demoAngle = -Math.PI / 4 + Math.sin(state.idleDemoT * 0.4) * 0.12;
+          drawArcSegment(ringR, demoAngle, 0.36, ringW, tokens.accent);
+          drawArcSegment(ringR, demoAngle, 0.11, ringW + 2, tokens.gold);
+          drawDiamond(cx + Math.cos(demoAngle) * ringR, cy + Math.sin(demoAngle) * ringR, 5, tokens.plateInner);
+        }
+
+        // 7. Queued Dual-Lock preview arc (Lv 4+)
+        if (state.nextTarget && state.phase === 'playing') {
+          ctx.save();
+          ctx.globalAlpha = 0.34;
+          drawArcSegment(ringR, state.nextTarget.angle, state.nextTarget.halfW * 0.9, ringW * 0.72, tokens.nextAccent);
+          ctx.restore();
+        }
+
+        // 8. Active target zone + golden sweet spot
+        if (state.target && state.phase !== 'idle') {
+          const t = state.target;
+          const ease = 1 - Math.pow(1 - t.spawnAnim, 3);
+          const half = t.halfW * (0.65 + 0.35 * ease);
+
+          // Subtle soft halo behind active arc
+          ctx.save();
+          ctx.globalAlpha = tokens.light ? 0.18 : 0.28;
+          drawArcSegment(ringR, t.angle, half + 0.02, ringW + 8, tokens.accent);
+          ctx.restore();
+
+          // Main target arc
+          drawArcSegment(ringR, t.angle, half, ringW, tokens.accent);
+
+          // Golden sweet spot center segment
+          drawArcSegment(ringR, t.angle, t.perfectW * ease, ringW + 1.5, tokens.gold);
+
+          // Crisp target center pip / bonus star diamond
+          const tx = cx + Math.cos(t.angle) * ringR;
+          const ty = cy + Math.sin(t.angle) * ringR;
+          if (t.hasBonus) {
+            const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.16;
+            drawDiamond(tx, ty, 6.2 * pulse, tokens.plateInner);
+            drawDiamond(tx, ty, 3.2 * pulse, tokens.gold);
+          } else {
+            ctx.beginPath();
+            ctx.arc(tx, ty, 3.2, 0, TAU);
+            ctx.fillStyle = tokens.plateInner;
+            ctx.fill();
+          }
+        }
+
+        // 9. Ripples
+        for (let i = 0; i < state.ripples.length; i++) {
+          const rp = state.ripples[i];
+          const p = 1 - rp.life;
+          const rad = rp.r + (rp.rEnd - rp.r) * (1 - Math.pow(1 - p, 3));
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, TAU);
+          ctx.lineWidth = rp.lw * rp.life;
+          ctx.strokeStyle = rp.color;
+          ctx.globalAlpha = Math.max(0, rp.life * 0.8);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // 10. Orbiting bead motion trail
+        if (state.trail.length > 1) {
+          const isFever = state.combo >= 3 && state.phase === 'playing';
+          for (let i = 0; i < state.trail.length; i++) {
+            const tr = state.trail[i];
+            const bx = cx + Math.cos(tr.angle) * ringR;
+            const by = cy + Math.sin(tr.angle) * ringR;
+            const r = (ringW * 0.38) * (0.35 + 0.65 * tr.life);
+            ctx.beginPath();
+            ctx.arc(bx, by, r, 0, TAU);
+            ctx.fillStyle = isFever ? tokens.gold : tokens.fg;
+            ctx.globalAlpha = tr.life * (isFever ? 0.42 : 0.24);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // 11. Orbiting marker needle (crisp radial capsule + directional chevron)
+        const mx = cx + Math.cos(state.angle) * ringR;
+        const my = cy + Math.sin(state.angle) * ringR;
+
+        // Subtle shadow behind marker
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(state.angle + Math.PI / 2);
+        const capW = ringW * 0.56;
+        const capH = ringW * 1.62;
+        ctx.shadowColor = tokens.light ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.6)';
+        ctx.shadowBlur = 10;
+        roundRect(ctx, -capW / 2, -capH / 2, capW, capH, capW / 2);
+        ctx.fillStyle = tokens.fg;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Inner high-contrast slit
+        const slitW = Math.max(2.5, capW * 0.28);
+        const slitH = capH * 0.52;
+        roundRect(ctx, -slitW / 2, -slitH / 2, slitW, slitH, slitW / 2);
+        ctx.fillStyle = state.combo >= 3 && state.phase === 'playing' ? tokens.gold : tokens.accent;
+        ctx.fill();
+        ctx.restore();
+
+        // Tiny directional arrow orbiting slightly outside the ring
+        const arrowAngle = state.angle + state.dir * 0.14;
+        const arrowR = ringR + ringW * 0.92;
+        const ax = cx + Math.cos(arrowAngle) * arrowR;
+        const ay = cy + Math.sin(arrowAngle) * arrowR;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(arrowAngle + (state.dir > 0 ? Math.PI / 2 : -Math.PI / 2));
+        ctx.beginPath();
+        ctx.moveTo(4.5, 0);
+        ctx.lineTo(-3, -3.4);
+        ctx.lineTo(-3, 3.4);
+        ctx.closePath();
+        ctx.fillStyle = state.combo >= 3 && state.phase === 'playing' ? tokens.gold : tokens.muted;
+        ctx.globalAlpha = 0.85;
+        ctx.fill();
+        ctx.restore();
+
+        // 12. Particles
+        for (let i = 0; i < state.particles.length; i++) {
+          const p = state.particles[i];
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          if (p.shape === 'diamond') {
+            drawDiamond(p.x, p.y, p.size * p.life, p.color);
+          } else {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * p.life), 0, TAU);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function drawDiamond(x, y, size, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = color;
+        ctx.fillRect(-size / 2, -size / 2, size, size);
+        ctx.restore();
+      }
+
+      function roundRect(context, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + rad, y);
+        context.arcTo(x + w, y, x + w, y + h, rad);
+        context.arcTo(x + w, y + h, x, y + h, rad);
+        context.arcTo(x, y + h, x, y, rad);
+        context.arcTo(x, y, x + w, y, rad);
+        context.closePath();
+      }
+
+      // ---------- Main Loop ----------
+      let lastTs = performance.now();
+      function loop(ts) {
+        const dt = (ts - lastTs) / 1000;
+        lastTs = ts;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // Initial boot
+      resize();
+      syncHUD();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
